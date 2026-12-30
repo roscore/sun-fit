@@ -1,0 +1,24 @@
+[package]
+name = "sun-fit"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.131"
+js-sys = "=0.3.108"
+web-sys = { version = "=0.3.108", features = [
+  "Window", "Document", "Node", "Element", "Event", "EventTarget", "HtmlElement",
+  "HtmlCanvasElement", "HtmlInputElement", "HtmlSelectElement", "HtmlAnchorElement",
+  "CanvasRenderingContext2d", "WebGl2RenderingContext", "WebGlProgram", "WebGlBuffer",
+  "WebGlShader", "WebGlUniformLocation", "Location", "History", "PointerEvent",
+  "MouseEvent", "WheelEvent", "DomRect", "Navigator", "Clipboard", "Blob", "Url",
+  "console"
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "debuginfo"
+panic = "abort"

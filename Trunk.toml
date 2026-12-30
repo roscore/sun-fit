@@ -1,0 +1,11 @@
+[build]
+public_url = "/sun-fit/"
+filehash = false
+inject_scripts = false
+locked = true
+minify = "never"
+
+[[hooks]]
+stage = "post_build"
+command = "python"
+command_arguments = ["tools/release.py"]

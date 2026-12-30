@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>sun-fit · 아파트 일조 시뮬레이터</title>
+<link data-trunk rel="rust" data-bin="sun-fit" data-wasm-opt="0">
+<link data-trunk rel="copy-file" href="boot.js">
+<link data-trunk rel="css" href="style.css">
+<link rel="icon" href="data:,">
+<script type="module" src="./boot.js"></script>
+</head>
+<body>
+<header>
+ <div class="brand"><svg viewBox="0 0 40 36" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 26a13 13 0 0 1 26 0Z"/><path stroke-width="3.5" d="M20 3v5M4 10l4 4m24 0 4-4M3 32h34"/></svg>sun-fit</div>
+ <span class="subtitle">아파트 일조 시뮬레이터</span>
+ <button id="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h9m4 0h5M3 18h4m4 0h10M12 4h4v4h-4zM7 16h4v4H7z"/></svg> 조건</button>
+ <button id="reset" title="초기화" aria-label="초기화"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg><span>초기화</span></button>
+ <button id="pin"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3l7 7-4 1-4 5-1 4-8-8 4-1 5-4zM8 16l-5 5"/></svg><span id="pinText">A 고정</span></button>
+ <button id="share" class="dark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2"/></svg><span>링크 공유</span></button>
+</header>
+<main>
+<div id="backdrop" hidden></div>
+<aside class="panel" id="inputs">
+ <button id="close" aria-label="조건 닫기">×</button>
+ <section>
+ <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0zM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg> 위치와 날짜</h2>
+ <select id="city" aria-label="도시"><option value="0">서울특별시</option><option value="1">부산광역시</option><option value="2">대전광역시</option><option value="3">광주광역시</option><option value="4">제주시</option><option value="5">직접 입력</option></select>
+ <div class="pair" id="coords" hidden><label>위도<span class="field"><input id="lat" type="number" min="20" max="50" step="any" inputmode="decimal"><i>°</i></span></label><label>경도<span class="field"><input id="lon" type="number" min="110" max="150" step="any" inputmode="decimal"><i>°</i></span></label></div>
+ <div id="dates" class="seg"><button id="date0">동지</button><button id="date1">춘분</button><button id="date2">하지</button><button id="date3">오늘</button></div>
+ </section>
+ <section>
+ <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21V8l9-6 9 6v13H3zM9 21v-8h6v8"/></svg> 우리 집</h2>
+ <div class="pair"><label>거주 층<span class="field"><input id="floor" type="number" min="1" max="80" step="1" inputmode="numeric"><i>층</i></span></label><label>층고<span class="field"><input id="storey" type="number" min="2" max="6" step="any" inputmode="decimal"><i>m</i></span></label></div>
+ <div class="bearing"><label for="az">창 방향 <strong id="bearing"></strong></label><label><span class="field"><input id="az" type="number" min="0" max="360" step="any" inputmode="decimal"><i>°</i></span></label></div>
+ <input id="compass" aria-label="창 방위각" type="range" min="0" max="360">
+ <div class="ticks"><span>북</span><span>동</span><span>남</span><span>서</span><span>북</span></div>
+ <div class="pair"><label>창 너비<span class="field"><input id="width" type="number" min="0.5" max="12" step="any" inputmode="decimal"><i>m</i></span></label><label>창 높이<span class="field"><input id="height" type="number" min="0.5" max="6" step="any" inputmode="decimal"><i>m</i></span></label></div>
+ </section>
+ <section>
+ <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21V3h12v18H2zm12-12h8v12h-8M6 7h1m3 0h.3M6 11h1m3 0h.3M6 15h1m3 0h.3"/></svg> 앞동 <small id="count"></small><button id="add">＋ 추가</button></h2>
+ <div id="blocks"></div>
+ <p id="hint">앞동을 끌어 위치를 바꿀 수 있어요.</p>
+ </section>
+</aside>
+<div id="center">
+ <section id="visual" class="panel">
+ <div id="stage">
+ <canvas id="gl" aria-label="아파트와 태양의 3차원 일조 모형"></canvas>
+ <canvas id="overlay" aria-label="태양 궤적과 앞동 이동, 2차원 평면 및 단면"></canvas>
+ <div id="views" class="seg">
+ <button id="perspective"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg> 입체</button><button id="top"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM12 3v18M3 12h9"/></svg> 평면</button><button id="sun"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg> 태양</button>
+ </div>
+ <span id="fallback" hidden>2D · 평면 / 단면</span>
+ <div class="zoom"><button id="plus" aria-label="확대">＋</button><button id="minus" aria-label="축소">−</button></div>
+ <div id="live"><b id="beam"></b><span id="position"></span></div>
+ </div>
+ <div id="player">
+ <button id="play" class="dark" aria-label="재생"></button>
+ <div><strong id="clock"></strong><small>KST</small></div>
+ <div id="track">
+ <canvas id="bands"></canvas>
+ <input id="time" aria-label="시각 KST" type="range" min="0" max="1439">
+ <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+ </div>
+ </div>
+ </section>
+ <section id="assessment" class="panel">
+ <div id="art"><svg viewBox="0 0 120 100" aria-hidden="true"><circle cx="60" cy="54" r="32"/><path d="M60 4v9M26 18l7 7m54 0 7-7M10 52h9m82 0h9"/><path class="cloud" d="M13 75a12 12 0 0 1 14-12 18 18 0 0 1 33 8h12a12 12 0 0 1 9 19H20a11 11 0 0 1-7-15z"/></svg></div>
+ <div><strong class="eyebrow">동지 기준 판정</strong><h1 id="verdict"></h1>
+ <p id="reason"></p><p id="tip"></p></div>
+ </section>
+</div>
+<article class="panel" id="metrics">
+ <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3v18h17M9 16v-5m5 5V5m5 11V8"/></svg> 일조 분석 <span id="selected"></span><button id="csv"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>CSV</button></h2>
+ <div class="stats"><div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 17a6 6 0 1 1 12 0M12 8V2l-3 3m3-3 3 3M3 10l2 2m14 0 2-2"/></svg>일출<strong id="riseValue"></strong></div><div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>남중 고도<strong id="sunValue"></strong></div><div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 17a6 6 0 1 1 12 0M12 2v6l-3-3m3 3 3-3M3 10l2 2m14 0 2-2"/></svg>일몰<strong id="setValue"></strong></div></div>
+ <div class="measures">
+ <div>최장 연속 <small>09–15시</small><strong id="continuous"></strong></div>
+ <div>누적 일조 <small>08–16시</small><strong id="total"></strong></div>
+ </div>
+ <div class="periods"><h3>직사광 구간 <span id="full"></span></h3><div id="intervals"></div></div>
+ <table id="comparison" hidden><thead><tr><th>동지 비교</th><th>A 고정</th><th>현재</th></tr></thead><tbody id="compareRows"></tbody></table>
+ <div class="hours">
+ <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"/></svg> 시간별 일조 <small>KST</small></h3>
+ <div id="hourly"></div>
+ </div>
+ <footer>판례 참고 · 동지 09–15시 연속 2시간 또는 08–16시 누적 4시간 이상. 법적 판단이 아닌 추정치입니다.</footer>
+</article>
+</main>
+<div id="status" role="status">불러오는 중…</div>
+</body></html>

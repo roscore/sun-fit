@@ -1,0 +1,57 @@
+name: Check and publish sun-fit
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk@0.22.2,wasm-bindgen-cli@0.2.131
+      - run: cargo fmt --check
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --target wasm32-unknown-unknown --all-targets -- -D warnings
+      - run: trunk build --release --skip-version-check
+      - run: bash tools/privacy_check.sh
+      - name: Build for the Pages project subpath
+        if: vars.ENABLE_PAGES == 'true'
+        run: |
+          trunk build --release --skip-version-check --public-url "/${GITHUB_REPOSITORY#*/}/"
+          bash tools/privacy_check.sh
+      - uses: actions/upload-pages-artifact@v3
+        if: vars.ENABLE_PAGES == 'true'
+        with:
+          path: dist
+
+  deploy:
+    needs: check
+    if: vars.ENABLE_PAGES == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+        if: vars.ENABLE_PAGES == 'true'
+      - uses: actions/deploy-pages@v4
+        if: vars.ENABLE_PAGES == 'true'
+        id: deployment
